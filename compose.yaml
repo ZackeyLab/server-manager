@@ -1,0 +1,10 @@
+services:
+  manager:
+    build: .
+    ports:
+      - "${BIND_IP}:${MANAGER_PORT}:8080"
+    volumes:
+      - .:/app
+    env_file:
+      - .env
+    restart: ${RESTART_POLICY}
