@@ -5,6 +5,9 @@ services:
       - "${BIND_IP}:${MANAGER_PORT}:8080"
     volumes:
       - .:/app
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/host/root:ro
     env_file:
       - .env
     restart: ${RESTART_POLICY}

@@ -1,32 +1,33 @@
-# TemplateManager（Go）
+# ServerManager
 
-GoとGinを使用したManager開発用テンプレートです。
+GoとGinを使用したサーバー管理システムです。
+ホストマシンの稼働状況の監視やDockerコンテナの管理を目的とします。
 
 ## 目次
 
 - [ディレクトリ構成](#ディレクトリ構成)
 - [Dockerfile](#dockerfile)
 - [Docker Compose](#docker-compose)
-- [環境構築](#環境構築)
+- [環境変数](#環境変数)
 - [API仕様](#api仕様)
-- [起動・停止](#起動停止)
+- [関連ドキュメント](#関連ドキュメント)
 
 ## ディレクトリ構成
 
 ```text
 .
 ├── handlers/       # リクエスト・レスポンス処理
-├── middleware/     # 認証・共通処理
+├── middleware/     # ミドルウェア
 ├── routes/         # ルーティング
 ├── services/       # ビジネスロジック
 ├── main.go         # エントリーポイント
 ├── go.mod          # モジュール定義
 ├── go.sum          # 依存パッケージのチェックサム
-├── Dockerfile
-├── compose.yaml
+├── Dockerfile      # コンテナイメージ定義
+├── compose.yaml    # コンテナ構成定義
+├── .env.example    # 環境変数ファイルのひな形
 ├── .dockerignore
 ├── .gitignore
-├── .env.example
 └── README.md
 ```
 
@@ -35,11 +36,10 @@ GoとGinを使用したManager開発用テンプレートです。
 | 項目 | 内容 |
 | --- | --- |
 | ベースイメージ | golang |
-| 言語 | Go |
 | フレームワーク | Gin |
 | 作業ディレクトリ | /app |
 | 内部ポート | 8080 |
-| 起動コマンド | go run . |
+| 起動コマンド | `go run .` |
 
 ## Docker Compose
 
@@ -54,56 +54,48 @@ GoとGinを使用したManager開発用テンプレートです。
 | 環境変数ファイル | .env |
 | 再起動ポリシー | ${RESTART_POLICY} |
 
-## 環境構築
-
-### 1. 環境変数ファイルの作成
-
-```bash
-cp .env.example .env
-```
-
-### 2. 環境変数の設定
-
-使用する環境に応じて `.env` を編集します。
+## 環境変数
 
 | 環境変数 | 開発環境 | 本番環境 |
 | --- | --- | --- |
-| COMPOSE_PROJECT_NAME | プロジェクト名 | プロジェクト名 |
+| COMPOSE_PROJECT_NAME | server-manager | server-manager |
 | BIND_IP | 0.0.0.0 | 0.0.0.0 |
-| MANAGER_PORT | 9001～9999 | 9001～9999 |
+| MANAGER_PORT | 9000 | 9000 |
 | RESTART_POLICY | no | unless-stopped |
 | TZ | Asia/Tokyo | Asia/Tokyo |
 | GIN_MODE | debug | release |
 | API_KEY | 任意の秘密鍵 | ランダムな秘密鍵 |
 
-9000番はServerManager専用とします。
+ServerManagerの公開ポートは9000番で固定します。
 
-### 3. APIキーの生成
+環境変数の詳細は `.env.example` を参照してください。
 
-以下のコマンドでAPIキーを生成します。
+## API仕様
 
-```bash
-openssl rand -hex 32
-```
+### エンドポイント一覧
 
-生成された値を `.env` の `API_KEY` に設定します。
+| メソッド | エンドポイント | 認証 | 概要 |
+| --- | --- | --- | --- |
+| GET | `/health` | 不要 | ヘルスチェック |
+| GET | `/api/health` | 必要 | ヘルスチェック |
+| GET | `/api/cpu` | 必要 | CPU情報の取得 |
+| GET | `/api/memory` | 必要 | メモリ情報の取得 |
 
-### 4. コンテナのビルド・起動
+### 認証
 
-```bash
-docker compose up -d --build
-```
-
-初回起動時は、依存パッケージのダウンロードおよび
-コンパイルに時間がかかる場合があります。
-
-### 5. 動作確認
+認証が必要なAPIには、リクエストヘッダーに
+`X-API-Key` を設定する。
 
 ```bash
-curl http://localhost:9001/health
+curl http://localhost:9000/api/health \
+    -H "X-API-Key: YOUR_API_KEY"
 ```
 
-以下のレスポンスが返されれば正常です。
+### ヘルスチェック
+
+`GET /health` または `GET /api/health`
+
+#### レスポンス
 
 ```json
 {
@@ -111,43 +103,71 @@ curl http://localhost:9001/health
 }
 ```
 
-## API仕様
+### CPU情報の取得
 
-### エンドポイント一覧
+`GET /api/cpu`
 
-| メソッド | エンドポイント | 認証 | 内容 |
-| --- | --- | --- | --- |
-| GET | /health | 不要 | ヘルスチェック |
-| GET | /api/health | 必要 | 認証付きヘルスチェック |
+#### レスポンス
 
-### API認証
-
-認証が必要なAPIでは、リクエストヘッダーに
-`X-API-Key` を設定します。
-
-```bash
-curl http://localhost:9001/api/health \
-    -H "X-API-Key: 設定したAPIキー"
+```json
+{
+    "name": "Intel(R) Core(TM) i7-9700 CPU @ 3.00GHz",
+    "cores": 8,
+    "usage": 0.75,
+    "temperature": null
+}
 ```
 
-| 認証状態 | HTTPステータス |
+| キー | 型 | 説明 |
+| --- | --- | --- |
+| name | string | CPU名称 |
+| cores | integer | 論理コア数 |
+| usage | number | CPU使用率（%） |
+| temperature | number / null | CPU温度（℃） |
+
+- CPU使用率は500ミリ秒間隔の測定結果から算出する。
+- CPU名称を取得できない場合は `Unknown` を返す。
+- CPU温度を取得できない場合は `null` を返す。
+
+### メモリ情報の取得
+
+`GET /api/memory`
+
+#### レスポンス
+
+```json
+{
+    "total": 16693555200,
+    "used": 2932961280,
+    "usage": 17.57
+}
+```
+
+| キー | 型 | 説明 |
+| --- | --- | --- |
+| total | integer | 総容量（Byte） |
+| used | integer | 使用容量（Byte） |
+| usage | number | メモリ使用率（%） |
+
+使用容量は `MemTotal` から `MemAvailable` を
+差し引いて算出する。
+
+### エラーレスポンス
+
+| ステータスコード | 説明 |
 | --- | --- |
-| 認証成功 | 200 OK |
-| APIキー未指定 | 401 Unauthorized |
-| APIキー不一致 | 401 Unauthorized |
+| 200 | 正常終了 |
+| 401 | 認証エラー |
+| 500 | サーバー内部エラー |
 
-APIキーは外部に公開しないでください。
-外部ネットワークを経由する場合はHTTPSを使用してください。
+#### 認証エラー
 
-## 起動・停止
+```json
+{
+    "message": "Unauthorized"
+}
+```
 
-| 操作 | コマンド |
-| --- | --- |
-| ビルド | `docker compose build` |
-| 起動 | `docker compose up -d` |
-| 停止 | `docker compose stop` |
-| 再起動 | `docker compose restart` |
-| 再作成 | `docker compose up -d --force-recreate` |
-| コンテナ削除 | `docker compose down` |
-| 状態確認 | `docker compose ps` |
-| ログ確認 | `docker compose logs -f manager` |
+## 関連ドキュメント
+
+- [ZackeyLab 共通ドキュメント](https://github.com/ZackeyLab/.github)

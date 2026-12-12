@@ -2,8 +2,8 @@ package routes
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/ZackeyLab/template-manager-go/handlers"
-	"github.com/ZackeyLab/template-manager-go/middleware"
+	"github.com/ZackeyLab/server-manager/handlers"
+	"github.com/ZackeyLab/server-manager/middleware"
 )
 
 func Register(router *gin.Engine) {
@@ -14,5 +14,7 @@ func Register(router *gin.Engine) {
 
 	{
 		api.GET("/health", handlers.Health)
+		api.GET("/memory", handlers.Memory)
+		api.GET("/cpu", handlers.CPU)
 	}
 }

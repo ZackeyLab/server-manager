@@ -4,7 +4,7 @@ import (
 	"log"
 
 	"github.com/gin-gonic/gin"
-	"github.com/ZackeyLab/template-manager-go/routes"
+	"github.com/ZackeyLab/server-manager/routes"
 )
 
 func main() {

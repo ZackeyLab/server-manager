@@ -1,4 +1,4 @@
-module github.com/ZackeyLab/template-manager-go
+module github.com/ZackeyLab/server-manager
 
 go 1.27.5
 
