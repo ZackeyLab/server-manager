@@ -7,8 +7,9 @@ import (
 	"github.com/ZackeyLab/server-manager/services"
 )
 
-func Memory(c *gin.Context) {
-	memory, err := services.GetMemory()
+// システム構成情報の取得
+func System(c *gin.Context) {
+	system, err := services.GetSystem()
 
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
@@ -17,18 +18,5 @@ func Memory(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, memory)
-}
-
-func CPU(c *gin.Context) {
-	cpu, err := services.GetCPU()
-
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"message": err.Error(),
-		})
-		return
-	}
-
-	c.JSON(http.StatusOK, cpu)
+	c.JSON(http.StatusOK, system)
 }

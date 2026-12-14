@@ -1,34 +1,35 @@
 package models
 
-// システム情報
+// マシン構成情報
 type System struct {
-    Hostname     string  `json:"hostname"`
-    OS           string  `json:"os"`
-    Architecture string  `json:"architecture"`
-    Uptime       uint64  `json:"uptime"`
-    CPU          CPU     `json:"cpu"`
-    Memory       Memory  `json:"memory"`
-    Storage      Storage `json:"storage"`
+	System  SystemInfo        `json:"system"`
+	CPU     CPUInfo           `json:"cpu"`
+	Memory  Capacity          `json:"memory"`
+	Swap    Capacity          `json:"swap"`
+	Storage Capacity          `json:"storage"`
+	Network []NetworkInfo     `json:"network"`
+}
+
+// システム情報
+type SystemInfo struct {
+	Hostname     string `json:"hostname"`
+	OS           string `json:"os"`
+	Kernel       string `json:"kernel"`
+	Architecture string `json:"architecture"`
 }
 
 // CPU情報
-type CPU struct {
-    Name        string   `json:"name"`
-    Cores       int      `json:"cores"`
-    Usage       float64  `json:"usage"`
-    Temperature *float64 `json:"temperature"`
+type CPUInfo struct {
+	Name         string  `json:"name"`
+	Cores        int     `json:"cores"`
+	Threads      int     `json:"threads"`
+	MaxFrequency *uint64 `json:"max_frequency"`
 }
 
-// メモリ情報
-type Memory struct {
-    Total uint64  `json:"total"`
-    Used  uint64  `json:"used"`
-    Usage float64 `json:"usage"`
-}
-
-// ストレージ情報
-type Storage struct {
-    Total uint64  `json:"total"`
-    Used  uint64  `json:"used"`
-    Usage float64 `json:"usage"`
+// ネットワーク情報
+type NetworkInfo struct {
+	Interface  string   `json:"interface"`
+	MACAddress string   `json:"mac_address"`
+	IPv4       []string `json:"ipv4"`
+	IPv6       []string `json:"ipv6"`
 }

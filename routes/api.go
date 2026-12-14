@@ -14,9 +14,8 @@ func Register(router *gin.Engine) {
 
 	{
 		api.GET("/health", handlers.Health)
-		api.GET("/memory", handlers.Memory)
-		api.GET("/cpu", handlers.CPU)
-		api.GET("/storage", handlers.Storage)
+		api.GET("/status", handlers.Status)
+		api.GET("/system", handlers.System)
 		api.GET("/containers", handlers.Containers)
 	}
 }

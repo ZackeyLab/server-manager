@@ -1,77 +1,102 @@
 package services
 
 import (
-	"bufio"
 	"fmt"
-	"os"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
-
-	"path/filepath"
-	"time"
 
 	"github.com/ZackeyLab/server-manager/models"
 )
 
-func GetMemory() (models.Memory, error) {
-	file, err := os.Open("/host/proc/meminfo")
+// システム構成情報の取得
+func GetSystem() (models.System, error) {
+	system, err := getSystemInfo()
 	if err != nil {
-		return models.Memory{}, err
-	}
-	defer file.Close()
-
-	values := make(map[string]uint64)
-	scanner := bufio.NewScanner(file)
-
-	for scanner.Scan() {
-		fields := strings.Fields(scanner.Text())
-
-		if len(fields) < 2 {
-			continue
-		}
-
-		key := strings.TrimSuffix(fields[0], ":")
-
-		value, err := strconv.ParseUint(fields[1], 10, 64)
-		if err != nil {
-			continue
-		}
-
-		values[key] = value
+		return models.System{}, err
 	}
 
-	if err := scanner.Err(); err != nil {
-		return models.Memory{}, err
+	cpu, err := getCPUInfo()
+	if err != nil {
+		return models.System{}, err
 	}
 
-	total := values["MemTotal"] * 1024
-	available, ok := values["MemAvailable"]
-	available *= 1024
-
-	if total == 0 || !ok || available > total {
-		return models.Memory{}, fmt.Errorf("invalid memory information")
+	memory, swap, err := getMemory()
+	if err != nil {
+		return models.System{}, err
 	}
 
-	used := total - available
-	usage := float64(used) / float64(total) * 100
+	storage, err := getStorage()
+	if err != nil {
+		return models.System{}, err
+	}
 
-	return models.Memory{
-		Total: total,
-		Used:  used,
-		Usage: usage,
+	network, err := getNetworkInfo()
+	if err != nil {
+		return models.System{}, err
+	}
+
+	return models.System{
+		System:  system,
+		CPU:     cpu,
+		Memory:  memory.Capacity,
+		Swap:    swap.Capacity,
+		Storage: storage.Capacity,
+		Network: network,
 	}, nil
 }
 
-func GetCPU() (models.CPU, error) {
-	data, err := os.ReadFile("/host/proc/cpuinfo")
+// OS・ホスト情報の取得
+func getSystemInfo() (models.SystemInfo, error) {
+	hostname, err := readText(hostRoot + "/etc/hostname")
 	if err != nil {
-		return models.CPU{}, err
+		return models.SystemInfo{}, err
+	}
+
+	kernel, err := readText(hostProc + "/sys/kernel/osrelease")
+	if err != nil {
+		return models.SystemInfo{}, err
+	}
+
+	data, err := readText(hostRoot + "/etc/os-release")
+	if err != nil {
+		return models.SystemInfo{}, err
+	}
+
+	osName := "Unknown"
+
+	for _, line := range strings.Split(data, "\n") {
+		key, value, ok := strings.Cut(line, "=")
+
+		if ok && key == "PRETTY_NAME" {
+			osName = strings.Trim(value, "\"")
+			break
+		}
+	}
+
+	return models.SystemInfo{
+		Hostname:     hostname,
+		OS:           osName,
+		Kernel:       kernel,
+		Architecture: runtime.GOARCH,
+	}, nil
+}
+
+// CPU構成情報の取得
+func getCPUInfo() (models.CPUInfo, error) {
+	data, err := readText(hostProc + "/cpuinfo")
+	if err != nil {
+		return models.CPUInfo{}, err
 	}
 
 	name := ""
-	cores := 0
+	implementer := ""
+	part := ""
 
-	for _, line := range strings.Split(string(data), "\n") {
+	processors := make([]int, 0)
+
+	for _, line := range strings.Split(data, "\n") {
 		key, value, ok := strings.Cut(line, ":")
 		if !ok {
 			continue
@@ -82,126 +107,107 @@ func GetCPU() (models.CPU, error) {
 
 		switch key {
 		case "model name":
-			name = value
+			if name == "" {
+				name = value
+			}
+
 		case "processor":
-			cores++
+			id, err := strconv.Atoi(value)
+			if err == nil {
+				processors = append(processors, id)
+			}
+
+		case "CPU implementer":
+			implementer = value
+
+		case "CPU part":
+			part = value
 		}
 	}
 
+	if len(processors) == 0 {
+		return models.CPUInfo{},
+			fmt.Errorf("invalid CPU information")
+	}
+
+	// ARMなどでモデル名が存在しない場合
 	if name == "" {
-		name = "Unknown"
+		switch {
+		case implementer == "0x41" && part == "0xd0b":
+			name = "ARM Cortex-A76"
+
+		case part != "":
+			name = "ARM CPU (" + implementer + "/" + part + ")"
+
+		default:
+			name = "Unknown"
+		}
 	}
 
-	usage, err := getCPUUsage()
-	if err != nil {
-		return models.CPU{}, err
+	cores := make(map[string]bool)
+	topologyAvailable := true
+
+	for _, id := range processors {
+		path := fmt.Sprintf(
+			"%s/devices/system/cpu/cpu%d/topology/thread_siblings_list",
+			hostSys,
+			id,
+		)
+
+		siblings, err := readText(path)
+
+		if err != nil || siblings == "" {
+			topologyAvailable = false
+			break
+		}
+
+		cores[siblings] = true
 	}
 
-	return models.CPU{
-		Name:        name,
-		Cores:       cores,
-		Usage:       usage,
-		Temperature: getCPUTemperature(),
+	coreCount := 0
+
+	if topologyAvailable {
+		coreCount = len(cores)
+	}
+
+	return models.CPUInfo{
+		Name:         name,
+		Cores:        coreCount,
+		Threads:      len(processors),
+		MaxFrequency: getCPUMaxFrequency(),
 	}, nil
 }
 
-func getCPUUsage() (float64, error) {
-	total1, idle1, err := readCPUStat()
-	if err != nil {
-		return 0, err
-	}
-
-	time.Sleep(500 * time.Millisecond)
-
-	total2, idle2, err := readCPUStat()
-	if err != nil {
-		return 0, err
-	}
-
-	if total2 <= total1 || idle2 < idle1 {
-		return 0, fmt.Errorf("invalid CPU statistics")
-	}
-
-	total := total2 - total1
-	idle := idle2 - idle1
-
-	if idle > total {
-		return 0, fmt.Errorf("invalid CPU idle time")
-	}
-
-	return float64(total-idle) / float64(total) * 100, nil
-}
-
-func readCPUStat() (uint64, uint64, error) {
-	data, err := os.ReadFile("/host/proc/stat")
-	if err != nil {
-		return 0, 0, err
-	}
-
-	line := strings.SplitN(string(data), "\n", 2)[0]
-	fields := strings.Fields(line)
-
-	if len(fields) < 9 || fields[0] != "cpu" {
-		return 0, 0, fmt.Errorf("invalid CPU statistics")
-	}
-
-	values := make([]uint64, 8)
-
-	for i := range values {
-		value, err := strconv.ParseUint(fields[i+1], 10, 64)
-		if err != nil {
-			return 0, 0, err
-		}
-
-		values[i] = value
-	}
-
-	var total uint64
-
-	for _, value := range values {
-		total += value
-	}
-
-	idle := values[3] + values[4]
-
-	return total, idle, nil
-}
-
-func getCPUTemperature() *float64 {
+// CPU最大周波数の取得
+func getCPUMaxFrequency() *uint64 {
 	paths, _ := filepath.Glob(
-		"/host/sys/class/thermal/thermal_zone*",
+		hostSys + "/devices/system/cpu/cpu*/cpufreq/cpuinfo_max_freq",
 	)
 
+	var maxFrequency uint64
+
 	for _, path := range paths {
-		data, err := os.ReadFile(filepath.Join(path, "type"))
+		data, err := readText(path)
 		if err != nil {
 			continue
 		}
 
-		zoneType := strings.TrimSpace(string(data))
-
-		switch zoneType {
-		case "cpu-thermal", "cpu_thermal", "x86_pkg_temp":
-		default:
-			continue
-		}
-
-		data, err = os.ReadFile(filepath.Join(path, "temp"))
+		value, err := strconv.ParseUint(data, 10, 64)
 		if err != nil {
 			continue
 		}
 
-		value, err := strconv.ParseFloat(
-			strings.TrimSpace(string(data)), 64,
-		)
-		if err != nil {
-			continue
+		// kHzからHzに変換
+		frequency := value * 1000
+
+		if frequency > maxFrequency {
+			maxFrequency = frequency
 		}
-
-		temperature := value / 1000
-
-		return &temperature
 	}
 
-	return nil
+	if maxFrequency == 0 {
+		return nil
+	}
+
+	return &maxFrequency
 }
