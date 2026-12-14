@@ -1,7 +1,6 @@
 package services
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"strconv"
@@ -102,60 +101,4 @@ func calculateNetworkRate(
 		RxRate: uint64(float64(rx) / elapsed),
 		TxRate: uint64(float64(tx) / elapsed),
 	}
-}
-
-// ホスト側のネットワーク構成情報
-func getNetworkInfo() ([]models.NetworkInfo, error) {
-	data, err := os.ReadFile(
-		hostRoot + "/var/lib/server-manager/network.json",
-	)
-
-	if err != nil {
-		return nil, err
-	}
-
-	var interfaces []struct {
-		Name     string `json:"ifname"`
-		Address  string `json:"address"`
-		AddrInfo []struct {
-			Family    string `json:"family"`
-			Local     string `json:"local"`
-			PrefixLen int    `json:"prefixlen"`
-		} `json:"addr_info"`
-	}
-
-	if err := json.Unmarshal(data, &interfaces); err != nil {
-		return nil, err
-	}
-
-	networks := make([]models.NetworkInfo, 0)
-
-	for _, iface := range interfaces {
-		info := models.NetworkInfo{
-			Interface:  iface.Name,
-			MACAddress: iface.Address,
-			IPv4:       []string{},
-			IPv6:       []string{},
-		}
-
-		for _, addr := range iface.AddrInfo {
-			cidr := fmt.Sprintf(
-				"%s/%d",
-				addr.Local,
-				addr.PrefixLen,
-			)
-
-			switch addr.Family {
-			case "inet":
-				info.IPv4 = append(info.IPv4, cidr)
-
-			case "inet6":
-				info.IPv6 = append(info.IPv6, cidr)
-			}
-		}
-
-		networks = append(networks, info)
-	}
-
-	return networks, nil
 }

@@ -32,18 +32,12 @@ func GetSystem() (models.System, error) {
 		return models.System{}, err
 	}
 
-	network, err := getNetworkInfo()
-	if err != nil {
-		return models.System{}, err
-	}
-
 	return models.System{
 		System:  system,
 		CPU:     cpu,
 		Memory:  memory.Capacity,
 		Swap:    swap.Capacity,
 		Storage: storage.Capacity,
-		Network: network,
 	}, nil
 }
 

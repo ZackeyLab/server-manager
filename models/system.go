@@ -7,7 +7,6 @@ type System struct {
 	Memory  Capacity          `json:"memory"`
 	Swap    Capacity          `json:"swap"`
 	Storage Capacity          `json:"storage"`
-	Network []NetworkInfo     `json:"network"`
 }
 
 // システム情報
@@ -24,12 +23,4 @@ type CPUInfo struct {
 	Cores        int     `json:"cores"`
 	Threads      int     `json:"threads"`
 	MaxFrequency *uint64 `json:"max_frequency"`
-}
-
-// ネットワーク情報
-type NetworkInfo struct {
-	Interface  string   `json:"interface"`
-	MACAddress string   `json:"mac_address"`
-	IPv4       []string `json:"ipv4"`
-	IPv6       []string `json:"ipv6"`
 }

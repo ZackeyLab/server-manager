@@ -34,7 +34,6 @@ Dockerコンテナの管理を目的とします。
 ├── services/
 │   ├── container.go
 │   ├── metrics.go
-│   ├── network.go
 │   ├── status.go
 │   └── system.go
 ├── main.go
@@ -279,18 +278,6 @@ Dockerなどの仮想インターフェースは集計対象外とします。
     "storage": {
         "total": 500000000000
     },
-    "network": [
-        {
-            "interface": "eth0",
-            "mac_address": "aa:bb:cc:dd:ee:ff",
-            "ipv4": [
-                "192.168.1.101/24"
-            ],
-            "ipv6": [
-                "fe80::1234/64"
-            ]
-        }
-    ]
 }
 ```
 
@@ -324,18 +311,6 @@ Dockerなどの仮想インターフェースは集計対象外とします。
 | キー | 型 | 説明 |
 | --- | --- | --- |
 | total | integer | 総容量（Byte） |
-
-#### Network
-
-| キー | 型 | 説明 |
-| --- | --- | --- |
-| interface | string | インターフェース名称 |
-| mac_address | string | MACアドレス |
-| ipv4 | array | IPv4アドレス一覧 |
-| ipv6 | array | IPv6アドレス一覧 |
-
-ネットワーク情報はインターフェース単位で取得します。
-IPアドレスが存在しない場合は空配列を返します。
 
 #### ネットワーク構成情報の準備
 
